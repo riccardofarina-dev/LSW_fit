@@ -101,22 +101,37 @@ The Voigt profile is an empirical fitting function for the second peak from the 
 | `gamma_v` | Lorentzian width | eV |
 | `skew` | Asymmetry factor: negative = tail towards low energy, 0 = symmetric | – |
 
-When `skew` is not zero, `center` is **not** the position of the peak maximum!
+NOTE: When `skew` is not zero, `center` is **not** the position of the peak maximum!
 
-## Example output
+## Example of fitting
 
-LSW parameters obtained from the spectrum in the notebook.
+![LSW and LSW + skewed Voigt fits](Example_fit.svg)
 
-| Parameter | LSW (0.51–0.75 eV) | LSW + skewed Voigt (0.51–1 eV) |
-|---|---|---|
-| Δμ (eV) | 0.6406 ± 0.0007 | 0.6411 ± 0.0003 |
-| E_g (eV) | 0.574 ± 0.001 | 0.571 ± 0.001 |
-| T_c (K) | 90 ± 3 | 78 ± 2 |
-| γ (eV) | 0.017 ± 0.001 | 0.015 ± 0.001 |
+*`spectrum.h5` fitted with the LSW model (fitting range 0.51–0.75 eV) and the LSW + skewed Voigt model (fitting range 0.51–1 eV).*
 
-In this case, the Carrier temperature is different depending on the model used since the hgiehr energy peak partially broadens the main PL peak
+| Parameter | Unit | LSW | LSW + skewed Voigt |
+|---|---|---|---|
+| $A$ | arb. | 19.1 ± 1.0 | 16.7 ± 0.4 |
+| $\Delta\mu$ | eV | 0.6406 ± 0.0007 | 0.6411 ± 0.0003 |
+| $E_g$ | eV | 0.5739 ± 0.0014 | 0.5713 ± 0.0007 |
+| $T_c$ | K | 90 ± 3 | 78.5 ± 1.6 |
+| $\gamma$ | eV | 0.0168 ± 0.0009 | 0.0151 ± 0.0006 |
+| amplitude | eV | – | 0.0659 ± 0.0012 |
+| center | eV | – | 0.9146 ± 0.0004 |
+| sigma | eV | – | 0.0820 ± 0.0039 |
+| gamma_v | eV | – | 0.0270 ± 0.0055 |
+| skew | – | – | −4.4 ± 0.3 |
+
 
 ## Practical notes
 
 - **Normalization.** Each spectrum is divided by its maximum before fitting. This affects only `A`/`A1` and `amplitude`. Multiply them by `spectrum.max()` to return to the original intensity scale.
-- **Very large errors on both `A` and `Delta_mu`.** These two parameters cannot be separated when Δμ is several k_B·T_c below E_g. In that case, do not rely on the fitted Δμ.
+- **Very large errors on both `A` and `Delta_mu`.** This happens when Δμ is well below the bandgap, $E_g - \Delta\mu \gg k_B T_c$ (low excitation or high temperature). The emission occurs mostly at $E \gtrsim E_g$, so $x = (E - \Delta\mu)/(k_B T_c)$ is large, the +1 in the denominator is negligible, and:
+
+  $$\frac{1}{\left(e^{x/2} + 1\right)^2} \approx e^{-x} = e^{\Delta\mu/(k_B T_c)} \cdot e^{-E/(k_B T_c)}$$
+
+  The term $e^{\Delta\mu/(k_B T_c)}$ (Boltzmann tail) does not depend on energy, so Δμ becomes a scaling factor, exactly like `A`. The fit can only determine the product $A \cdot e^{\Delta\mu/(k_B T_c)}$, not the two parameters separately. When Δμ is close to or above $E_g$, this simplification is not valid anymore, therefore the Boltzmann tail factor is not separated from the energy.
+
+## Acknowledgment
+A huge thanks to my colleague Victor T. van Lange (PhD from Eindhoven University of Technology) for the initial version of the LSW fitting code and for the initial introduction to the model.  
+
