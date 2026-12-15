@@ -1,11 +1,11 @@
 # LSW fitting of photoluminescence spectra
 
-This notebook fits a photoluminescence (PL) spectrum with two models:
+This Python jupyter notebook fits a photoluminescence (PL) spectrum from a semiconnductor with two models:
 
-| Function | Model | Use it when |
+| Function | Model | PL spectrum to fit |
 |---|---|---|
-| `LSW_Fit` | Lasher-Stern-Würfel (LSW) emission | you only need the band-edge peak |
-| `LSW_SkewedVoigt_Fit` | LSW emission + skewed Voigt peak | a second peak at higher energy is present |
+| `LSW_Fit` | Lasher-Stern-Würfel (LSW) emission | band-edge spectrum peak |
+| `LSW_SkewedVoigt_Fit` | LSW emission + skewed Voigt peak | band-edge + second peak (substrate) |
 
 ## Files
 
@@ -13,82 +13,99 @@ Keep these in the same folder:
 
 - `LSW_fitting.ipynb`: fit functions (first cell) and example (second cell)
 - `G_convolution.npz`: precomputed function G used by the LSW model (arrays `epsilon` and `G_values`)
-- `spectrum.h5`: spectrum to fit, with two datasets of equal length:
+- `spectrum.h5`: example of spectrum to fit, containing:
   - `energy`: photon energy in eV
   - `spectrum_energy`: intensity in arbitrary units
 
 ## Quick start
 
-1. Install the required packages:
+1. Required Python packages:
 
    ```
    pip install numpy scipy matplotlib lmfit h5py
    ```
 
 2. Run the first cell to load G and define the functions.
-3. In the second cell, set `fpath` to your file and adjust the fit windows (in eV):
+3. In the second cell, set `fpath` to your file. The fits are performed with the following call. 
+The fitting window should be sufficiently wide to include the entire spectrum.
 
    ```python
-   result_lsw  = LSW_Fit(spectrum, energy, fit_start=0.51, fit_end=0.75)
-   result_full = LSW_SkewedVoigt_Fit(spectrum, energy, fit_start=0.51, fit_end=1)
+   result_lsw  = LSW_Fit(spectrum, energy, fit_start=0.51, fit_end=0.75) #eV
+   result_full = LSW_SkewedVoigt_Fit(spectrum, energy, fit_start=0.51, fit_end=1) #eV
    ```
 
-4. Run the second cell. It prints the fitted parameters and plots both fits next to each other.
+    Both functions return a dictionary. Each parameter is a `(value, error)` pair, where the error is the standard error from the fit:
+  
+  ```python
+  Eg, Eg_err = result_lsw["E_g"]
+  T, T_err   = result_full["T_c"]
+  ```
 
-For `LSW_Fit`, the window should contain only the band-edge peak. For `LSW_SkewedVoigt_Fit`, it should contain both peaks.
 
-## Reading the results
 
-Both functions return a dictionary. Each parameter is a `(value, error)` pair, where the error is the standard error from the fit:
+4. In case the fit fails, initial paramters can be modified in cell 1.
+   ```python
+    # Bounds and initial guesses for [A, Δμ, E_g, T_c, γ]
+    lower = [0,      0.2, 0.2, 0,      0.0001]
+    upper = [np.inf, 0.8, 0.9, np.inf, 0.1   ]
+    p0    = [0.01,   0.5, 0.6, 100,    0.01  ]
 
-```python
-Eg, Eg_err = result_lsw["E_g"]
-T, T_err   = result_full["T_c"]
-```
+    
+    # [A1, Δμ, E_g1, T_c, γ1, amplitude, center, sigma, gamma_v, skew]
+    lower = [0,      0.2, 0.4,  0,      0.0001, 0,      0.70, 0.001, 0.001, -10]
+    upper = [np.inf, 0.8, 0.75, np.inf, 0.1,    np.inf, 1.00, 0.5,   0.5,   10 ]
+    p0    = [0.01,   0.5, 0.55, 100,    0.01,   0.01,   0.85, 0.02,  0.02,  0  ]
 
-`result["fit_curve"]` is the fitted curve, evaluated at `result["energy"]`. It covers the full energy range of the data, so it is an extrapolation outside the fit window.
+   ```
+
 
 ## The models
 
 ### LSW
 
-```
-I(E) = A · √γ · E² · G((E − E_g)/γ) · 1/[exp((E − Δμ)/(k_B·T_c)) − 1] · {1 − 2/[exp((E − Δμ)/(2·k_B·T_c)) + 1]}
-```
+$$
+I(E) = A \sqrt{\gamma} E^2 G\left(\frac{E - E_g}{\gamma}\right) \frac{1}{\exp\left(\frac{E - \Delta\mu}{k_B T_c}\right) - 1} \left[1 - \frac{2}{\exp\left(\frac{E - \Delta\mu}{2 k_B T_c}\right) + 1}\right]
+$$
 
-G is a square-root density of states convolved with an exponential tail. It describes absorption above the bandgap and the tail below it:
+By considering the substitution $x = \frac{E - \Delta\mu}{k_B T_c}$, the final formula becomes:
 
-```
-G(ε) = 1/2 · ∫ √(ε − x) · exp(−|x|) dx,   x from −∞ to ε
-```
+$$
+I(E) = A \sqrt{\gamma} E^2 G\left(\frac{E - E_g}{\gamma}\right) \frac{1}{\left(e^{x/2} + 1\right)^2}
+$$
 
-The last two factors of I(E) are the thermal emission term and the band-filling correction.
+$G$ is a square-root density of states convolved with an exponential tail. It describes absorption above the bandgap and the tail below it:
+
+$$
+G(\varepsilon) = \frac{1}{2} \int_{-\infty}^{\varepsilon} \sqrt{\varepsilon - x'} e^{-|x'|} dx'
+$$
+
+The following table explain the fitting parameters for the LSW model:
 
 | Key in `LSW_Fit` | Key in `LSW_SkewedVoigt_Fit` | Meaning | Unit |
 |---|---|---|---|
 | `A` | `A1` | Amplitude | arb. |
-| `Delta_mu` | `Delta_mu` | Quasi-Fermi level splitting | eV |
+| `Delta_mu` | `Delta_mu` | Quasi-Fermi level splitting (chemical potential) | eV |
 | `E_g` | `E_g1` | Bandgap | eV |
 | `T_c` | `T_c` | Carrier temperature | K |
-| `gamma` | `gamma1` | Tail broadening energy | eV |
+| `gamma` | `gamma1` | Urbach tail broadening energy | eV |
 
 ### Skewed Voigt
 
-This is an empirical line shape for the second peak, taken from `lmfit.lineshapes.skewed_voigt` and added to the LSW term.
+The Voigt profile is an empirical fitting function for the second peak from the substrate (if present). The model is based on `lmfit.lineshapes.skewed_voigt` function from the lmfit package and added to the LSW term.
 
 | Key | Meaning | Unit |
 |---|---|---|
-| `amplitude` | Peak area (of the normalized spectrum) | eV |
+| `amplitude` | Peak amplitude (of the normalized spectrum) | eV |
 | `center` | Center of the Voigt before skewing | eV |
 | `sigma` | Gaussian width | eV |
 | `gamma_v` | Lorentzian width | eV |
-| `skew` | Asymmetry: negative = tail towards low energy, 0 = symmetric | – |
+| `skew` | Asymmetry factor: negative = tail towards low energy, 0 = symmetric | – |
 
-When `skew` is not zero, `center` is **not** the position of the peak maximum. Read the maximum from the fitted curve instead.
+When `skew` is not zero, `center` is **not** the position of the peak maximum!
 
 ## Example output
 
-Band-edge parameters obtained from the spectrum in the notebook:
+LSW parameters obtained from the spectrum in the notebook.
 
 | Parameter | LSW (0.51–0.75 eV) | LSW + skewed Voigt (0.51–1 eV) |
 |---|---|---|
@@ -97,9 +114,9 @@ Band-edge parameters obtained from the spectrum in the notebook:
 | T_c (K) | 90 ± 3 | 78 ± 2 |
 | γ (eV) | 0.017 ± 0.001 | 0.015 ± 0.001 |
 
+In this case, the Carrier temperature is different depending on the model used since the hgiehr energy peak partially broadens the main PL peak
+
 ## Practical notes
 
 - **Normalization.** Each spectrum is divided by its maximum before fitting. This affects only `A`/`A1` and `amplitude`. Multiply them by `spectrum.max()` to return to the original intensity scale.
-- **Poor or failed fit.** The initial guesses (`p0`) and bounds (`lower`, `upper`) are set inside each fit function for a bandgap near 0.6 eV and a second peak between 0.7 and 1.0 eV. Change them for other samples, and check that no fitted value sits on a bound.
-- **"Residuals are not finite" error.** The LSW formula is undefined when a data point is exactly at E = Δμ. The initial guess for Δμ is 0.5 eV, so start the window slightly above it (e.g. 0.51 eV) or change the guess.
 - **Very large errors on both `A` and `Delta_mu`.** These two parameters cannot be separated when Δμ is several k_B·T_c below E_g. In that case, do not rely on the fitted Δμ.
